@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes">
+    <title>Simulador de Hemoclasificación | Blood Typing Lab</title>
+    <!-- Tailwind CSS + Font Awesome (opcional para iconos) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+    <style>
+        /* Estilos personalizados para texturas de aglutinación y animaciones */
+        .blood-drop {
+            width: 80px;
+            height: 80px;
+            background: radial-gradient(circle at 35% 30%, #e34234, #9b2c1d);
+            border-radius: 50%;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+            transition: all 0.2s ease;
+            position: relative;
+            cursor: pointer;
+            margin: 0 auto;
+        }
+        /* Textura de aglutinación (gránulos) */
+        .blood-drop.agglutinated {
+            background: radial-gradient(circle at 35% 30%, #c92a2a, #7a1f1a);
+            background-image: radial-gradient(circle at 20% 35%, #4a0e0a 1.2px, transparent 1.2px), 
+                              radial-gradient(circle at 75% 65%, #3b0a08 1.5px, transparent 1.5px);
+            background-size: 18px 18px, 22px 22px;
+            background-blend-mode: overlay;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.3);
+        }
+        /* efecto sutil en hover */
+        .slide-card {
+            transition: transform 0.1s ease, box-shadow 0.2s;
+        }
+        .slide-card.drag-over {
+            border: 2px solid #3b82f6;
+            background-color: #f0f9ff;
+            transform: scale(1.01);
+        }
+        .reagent-bottle {
+            transition: all 0.15s ease;
+            cursor: grab;
+            user-select: none;
+        }
+        .reagent-bottle:active {
+            cursor: grabbing;
+        }
+        .reagent-bottle.dragging {
+            opacity: 0.5;
+        }
+        /* rack decorativo */
+        .rack {
+            background: linear-gradient(145deg, #e2e8f0, #cbd5e1);
+            border-radius: 2rem;
+            box-shadow: inset 0 1px 4px rgba(0,0,0,0.05), 0 8px 16px rgba(0,0,0,0.1);
+        }
+        .drop-message {
+            font-size: 0.75rem;
+            background: #f1f5f9;
+            border-radius: 20px;
+            padding: 2px 8px;
+        }
+        @media (max-width: 768px) {
+            .blood-drop {
+                width: 65px;
+                height: 65px;
+            }
+        }
+    </style>
+</head>
+<body class="bg-gray-100 font-sans antialiased">
+
+    <div class="container mx-auto px-4 py-6 max-w-7xl">
+        <!-- Encabezado estilo laboratorio -->
+        <div class="flex flex-col md:flex-row justify-between items-center mb-6 border-b border-gray-300 pb-3">
+            <div class="flex items-center gap-3">
+                <i class="fas fa-microscope text-3xl text-blue-800"></i>
+                <h1 class="text-2xl md:text-3xl font-bold text-gray-800">Laboratorio de Hemoclasificación</h1>
+            </div>
+            <div class="mt-2 md:mt-0 text-sm bg-white px-4 py-1 rounded-full shadow-sm text-gray-600">
+                <i class="fas fa-syringe mr-1"></i> Arrastra cada suero al portaobjetos correcto
+            </div>
+        </div>
+
+        <div class="grid lg:grid-cols-3 gap-8">
+            <!-- COLUMNA IZQUIERDA: Rack de reactivos -->
+            <div class="lg:col-span-1">
+                <div class="rack p-5 bg-gray-200 rounded-3xl border border-gray-300 shadow-inner">
+                    <h2 class="text-xl font-semibold flex items-center gap-2 mb-4 text-gray-700"><i class="fas fa-flask"></i> Reactivos (Sueros)</h2>
+                    <div class="grid grid-cols-2 sm:grid-cols-2 gap-5">
+                        <!-- Frasco Anti-A (Azul) -->
+                        <div draggable="true" data-reagent="Anti-A" class="reagent-bottle bg-blue-600 rounded-xl p-3 shadow-md text-center text-white flex flex-col items-center gap-1 hover:shadow-lg transition">
+                            <i class="fas fa-tint text-3xl drop-shadow"></i>
+                            <span class="font-bold text-sm">Anti-A</span>
+                            <span class="text-[11px] opacity-90">Azul</span>
+                        </div>
+                        <!-- Frasco Anti-B (Amarillo) -->
+                        <div draggable="true" data-reagent="Anti-B" class="reagent-bottle bg-yellow-500 rounded-xl p-3 shadow-md text-center text-gray-800 flex flex-col items-center gap-1 hover:shadow-lg transition">
+                            <i class="fas fa-tint text-3xl drop-shadow"></i>
+                            <span class="font-bold text-sm">Anti-B</span>
+                            <span class="text-[11px] opacity-90">Amarillo</span>
+                        </div>
+                        <!-- Frasco Anti-AB (Blanco) -->
+                        <div draggable="true" data-reagent="Anti-AB" class="reagent-bottle bg-gray-100 rounded-xl p-3 shadow-md text-center text-gray-700 flex flex-col items-center gap-1 hover:shadow-lg transition border border-gray-300">
+                            <i class="fas fa-tint text-3xl text-gray-500"></i>
+                            <span class="font-bold text-sm">Anti-AB</span>
+                            <span class="text-[11px] opacity-80">Blanco</span>
+                        </div>
+                        <!-- Frasco Anti-D (Transparente/Gris) -->
+                        <div draggable="true" data-reagent="Anti-D" class="reagent-bottle bg-gray-400 rounded-xl p-3 shadow-md text-center text-white flex flex-col items-center gap-1 hover:shadow-lg transition">
+                            <i class="fas fa-tint text-3xl"></i>
+                            <span class="font-bold text-sm">Anti-D</span>
+                            <span class="text-[11px] opacity-90">Rh (Gris)</span>
+                        </div>
+                    </div>
+                    <div class="mt-5 text-xs text-center text-gray-600 bg-white/60 rounded-full p-2">
+                        <i class="fas fa-arrows-alt mr-1"></i> Arrastra cada frasco sobre la gota del portaobjetos correspondiente
+                    </div>
+                </div>
+                <!-- Botón nuevo paciente -->
+                <div class="mt-6">
+                    <button id="newPatientBtn" class="w-full bg-emerald-700 hover:bg-emerald-800 text-white font-bold py-3 rounded-xl shadow-md transition flex items-center justify-center gap-2 text-lg">
+                        <i class="fas fa-user-plus"></i> Nuevo Paciente
+                    </button>
+                </div>
+            </div>
+
+            <!-- COLUMNA DERECHA: Portaobjetos (4 slides) -->
+            <div class="lg:col-span-2">
+                <div class="bg-white rounded-2xl shadow-xl p-5 border border-gray-200">
+                    <h2 class="text-xl font-semibold flex items-center gap-2 mb-5 text-gray-800"><i class="fas fa-microscope"></i> Mesa de Laboratorio - Portaobjetos</h2>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-2 gap-6">
+                        <!-- Slide Anti-A -->
+                        <div class="slide-card bg-gray-50 rounded-xl p-3 border-2 border-dashed border-gray-300 text-center drop-zone" data-slide="Anti-A">
+                            <div class="font-bold text-blue-700 text-lg mb-1">Anti-A</div>
+                            <div class="blood-drop" id="drop-A"></div>
+                            <span class="text-[10px] text-gray-500 block mt-2">🩸 Gota + Suero anti-A</span>
+                        </div>
+                        <!-- Slide Anti-B -->
+                        <div class="slide-card bg-gray-50 rounded-xl p-3 border-2 border-dashed border-gray-300 text-center drop-zone" data-slide="Anti-B">
+                            <div class="font-bold text-yellow-700 text-lg mb-1">Anti-B</div>
+                            <div class="blood-drop" id="drop-B"></div>
+                            <span class="text-[10px] text-gray-500 block mt-2">🩸 Gota + Suero anti-B</span>
+                        </div>
+                        <!-- Slide Anti-AB -->
+                        <div class="slide-card bg-gray-50 rounded-xl p-3 border-2 border-dashed border-gray-300 text-center drop-zone" data-slide="Anti-AB">
+                            <div class="font-bold text-purple-700 text-lg mb-1">Anti-AB</div>
+                            <div class="blood-drop" id="drop-AB"></div>
+                            <span class="text-[10px] text-gray-500 block mt-2">🩸 Gota + Suero anti-AB</span>
+                        </div>
+                        <!-- Slide Anti-D (Rh) -->
+                        <div class="slide-card bg-gray-50 rounded-xl p-3 border-2 border-dashed border-gray-300 text-center drop-zone" data-slide="Anti-D">
+                            <div class="font-bold text-gray-700 text-lg mb-1">Anti-D (Rh)</div>
+                            <div class="blood-drop" id="drop-D"></div>
+                            <span class="text-[10px] text-gray-500 block mt-2">🩸 Gota + Suero anti-D</span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Panel de diagnóstico y validación -->
+                <div class="mt-8 bg-white rounded-2xl shadow-md p-5 border-t-4 border-blue-500">
+                    <div class="flex flex-wrap items-end justify-between gap-3">
+                        <div class="flex-1 min-w-[180px]">
+                            <label class="block text-gray-700 font-semibold mb-1"><i class="fas fa-tachometer-alt"></i> Selecciona el tipo de sangre diagnosticado:</label>
+                            <select id="bloodTypeSelect" class="w-full border border-gray-300 rounded-lg px-3 py-2 bg-white shadow-sm focus:border-blue-500 focus:ring">
+                                <option value="">-- Elige un grupo sanguíneo --</option>
+                                <option value="A+">A Positivo (A+)</option>
+                                <option value="A-">A Negativo (A-)</option>
+                                <option value="B+">B Positivo (B+)</option>
+                                <option value="B-">B Negativo (B-)</option>
+                                <option value="AB+">AB Positivo (AB+)</option>
+                                <option value="AB-">AB Negativo (AB-)</option>
+                                <option value="O+">O Positivo (O+)</option>
+                                <option value="O-">O Negativo (O-)</option>
+                            </select>
+                        </div>
+                        <button id="validateBtn" class="bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2 px-6 rounded-lg shadow transition flex items-center gap-2">
+                            <i class="fas fa-clipboard-list"></i> Validar diagnóstico
+                        </button>
+                    </div>
+                    <div id="feedbackArea" class="mt-4 p-3 rounded-lg bg-gray-100 text-gray-800 text-sm transition-all">
+                        <i class="fas fa-info-circle mr-1"></i> Esperando pruebas... Arrastra los 4 sueros a sus portaobjetos correspondientes y luego valida.
+                    </div>
+                    <div id="statusMessage" class="mt-2 text-xs text-gray-500"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // ---------- Lógica principal ----------
+        // Tipos de sangre posibles
+        const bloodTypes = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
+        
+        // Estado global
+        let currentBloodType = 'A+';      // se cambiará aleatoriamente al inicio
+        let slidesTested = {               // registro si ya se aplicó el reactivo correcto en cada slide
+            'Anti-A': false,
+            'Anti-B': false,
+            'Anti-AB': false,
+            'Anti-D': false
+        };
+        
+        // Referencias DOM
+        const dropZones = document.querySelectorAll('.drop-zone');
+        const reagentBottles = document.querySelectorAll('.reagent-bottle');
+        const newPatientBtn = document.getElementById('newPatientBtn');
+        const validateBtn = document.getElementById('validateBtn');
+        const bloodTypeSelect = document.getElementById('bloodTypeSelect');
+        const feedbackDiv = document.getElementById('feedbackArea');
+        const statusMsg = document.getElementById('statusMessage');
+        
+        // Mapeo slides a sus elementos blood-drop
+        const slideElements = {
+            'Anti-A': document.getElementById('drop-A'),
+            'Anti-B': document.getElementById('drop-B'),
+            'Anti-AB': document.getElementById('drop-AB'),
+            'Anti-D': document.getElementById('drop-D')
+        };
+        
+        // ----- FUNCIÓN QUE DETERMINA AGLUTINACIÓN según tipo de sangre y suero (slide) -----
+        function doesAgglutinate(bloodType, slideType) {
+            const isRhPos = bloodType.includes('+');
+            const hasA = bloodType.includes('A');
+            const hasB = bloodType.includes('B');
+            
+            switch(slideType) {
+                case 'Anti-A':
+                    return hasA;
+                case 'Anti-B':
+                    return hasB;
+                case 'Anti-AB':
+                    // Anti-AB aglutina si hay antígeno A o B (cualquiera excepto O)
+                    return (hasA || hasB);
+                case 'Anti-D':
+                    return isRhPos;
+                default:
+                    return false;
+            }
+        }
+        
+        // Actualizar UI de un portaobjetos específico (basado en tipo de sangre actual)
+        function updateSlideUI(slideType) {
+            const bloodDropDiv = slideElements[slideType];
+            if (!bloodDropDiv) return;
+            const agglutinates = doesAgglutinate(currentBloodType, slideType);
+            
+            // Aplicar clase condicional
+            if (agglutinates) {
+                bloodDropDiv.classList.add('agglutinated');
+            } else {
+                bloodDropDiv.classList.remove('agglutinated');
+            }
+        }
+        
+        // Reiniciar la interfaz de todos los slides a su estado SIN REACCIÓN (homogéneo), pero manteniendo el fondo limpio
+        function resetAllSlidesUI() {
+            for (let slide of Object.keys(slideElements)) {
+                const el = slideElements[slide];
+                if (el) {
+                    el.classList.remove('agglutinated');
+                }
+            }
+        }
+        
+        // Refresca visualización de todos los slides según currentBloodType (cuando se aplica reactivo)
+        // Solo actualizar los que YA han sido "testeados" (se aplicó su reactivo correspondiente)
+        // Pero al hacer Nuevo Paciente se resetean los flags, así que no se ve ninguna reacción hasta nuevo drop.
+        function refreshTestedSlides() {
+            for (let slideType of Object.keys(slidesTested)) {
+                if (slidesTested[slideType] === true) {
+                    updateSlideUI(slideType);
+                }
+            }
+        }
+        
+        // Marcar un slide como testeado y aplicamos reacción visual
+        function markSlideTested(slideType) {
+            if (!slidesTested[slideType]) {
+                slidesTested[slideType] = true;
+            }
+            // actualizar apariencia según el tipo sanguíneo actual
+            updateSlideUI(slideType);
+            // Verificar si todos los 4 están completados
+            checkAllSlidesCompleted();
+        }
+        
+        // Verifica si ya se aplicaron todos los reactivos válidos en los 4 portaobjetos
+        function checkAllSlidesCompleted() {
+            const allCompleted = Object.values(slidesTested).every(v => v === true);
+            if (allCompleted) {
+                statusMsg.innerHTML = '<i class="fas fa-check-circle text-green-600"></i> ✅ Todos los reactivos aplicados correctamente. Ahora puedes diagnosticar el tipo de sangre.';
+                statusMsg.classList.add('text-green-700');
+                // Habilitar feedback adicional (no bloqueamos validación, pero el botón ya está activo)
+            } else {
+                const testedCount = Object.values(slidesTested).filter(v => v === true).length;
+                statusMsg.innerHTML = `<i class="fas fa-info-circle text-blue-600"></i> Reactivos aplicados: ${testedCount}/4. Arrastra todos los sueros a sus respectivos portaobjetos.`;
+                statusMsg.classList.remove('text-green-700');
+            }
+        }
+        
+        // ------ DRAG & DROP nativo ------
+        function setupDragAndDrop() {
+            // Hacer que los frascos sean draggable
+            reagentBottles.forEach(bottle => {
+                bottle.addEventListener('dragstart', function(e) {
+                    const reagent = this.getAttribute('data-reagent');
+                    if (!reagent) return;
+                    e.dataTransfer.setData('text/plain', reagent);
+                    e.dataTransfer.effectAllowed = 'copy';
+                    // Establecer una imagen personalizada (opcional)
+                    this.classList.add('dragging');
+                    e.dataTransfer.setDragImage(this, 20, 20);
+                });
+                bottle.addEventListener('dragend', function(e) {
+                    this.classList.remove('dragging');
+                });
+            });
+            
+            // Configurar drop zones (portaobjetos)
+            dropZones.forEach(zone => {
+                zone.addEventListener('dragover', function(e) {
+                    e.preventDefault();  // necesario para permitir drop
+                    e.dataTransfer.dropEffect = 'copy';
+                    this.classList.add('drag-over');
+                });
+                zone.addEventListener('dragleave', function(e) {
+                    this.classList.remove('drag-over');
+                });
+                
+                zone.addEventListener('drop', function(e) {
+                    e.preventDefault();
+                    this.classList.remove('drag-over');
+                    const droppedReagent = e.dataTransfer.getData('text/plain');
+                    const slideType = this.getAttribute('data-slide');
+                    
+                    if (!droppedReagent || !slideType) return;
+                    
+                    // Validación: el reactivo debe coincidir con el portaobjetos (ej: Anti-A solo sobre slide Anti-A)
+                    if (droppedReagent !== slideType) {
+                        // Mensaje de error temporal en feedback
+                        feedbackDiv.innerHTML = `<i class="fas fa-exclamation-triangle text-amber-600"></i> Reactivo incorrecto: El suero ${droppedReagent} no corresponde al portaobjetos ${slideType}. Usa el frasco adecuado.`;
+                        setTimeout(() => {
+                            if (!Object.values(slidesTested).every(v=>v===true)) 
+                                feedbackDiv.innerHTML = `<i class="fas fa-info-circle mr-1"></i> Arrastra los 4 sueros a sus portaobjetos correspondientes.`;
+                            else 
+                                feedbackDiv.innerHTML = `<i class="fas fa-flask"></i> Pruebas completas, selecciona tipo y valida.`;
+                        }, 2000);
+                        return;
+                    }
+                    
+                    // Si el reactivo es el correcto: aplicar prueba sobre ese slide
+                    // Si ya estaba testeado, igualmente actualizar reacción (por si cambio paciente)
+                    if (!slidesTested[slideType]) {
+                        markSlideTested(slideType);
+                        feedbackDiv.innerHTML = `<i class="fas fa-syringe text-green-600"></i> ✓ Aplicado ${droppedReagent} en ${slideType}. Observa la reacción.`;
+                    } else {
+                        // Ya aplicado, pero forzamos actualizar UI y confirmar
+                        updateSlideUI(slideType);
+                        feedbackDiv.innerHTML = `<i class="fas fa-repeat text-blue-500"></i> Reactivo reaplicado en ${slideType}. Resultado actualizado.`;
+                    }
+                    
+                    // Pequeña animación de "gota"
+                    const bloodDrop = slideElements[slideType];
+                    if(bloodDrop) {
+                        bloodDrop.style.transform = 'scale(0.98)';
+                        setTimeout(() => { if(bloodDrop) bloodDrop.style.transform = ''; }, 150);
+                    }
+                    
+                    // Si después de este drop ya están los 4 completados, cambiar mensaje de validación
+                    const allDone = Object.values(slidesTested).every(v => v === true);
+                    if (allDone) {
+                        feedbackDiv.innerHTML = `<i class="fas fa-check-circle text-green-700"></i> ¡Excelente! Has aplicado todos los reactivos. Ahora selecciona el tipo sanguíneo y valida tu diagnóstico.`;
+                    }
+                });
+            });
+        }
+        
+        // ----- REINICIAR CON NUEVO PACIENTE (aleatorio) -----
+        function resetWithNewPatient() {
+            // Elegir tipo de sangre al azar
+            const randomIndex = Math.floor(Math.random() * bloodTypes.length);
+            currentBloodType = bloodTypes[randomIndex];
+            
+            // Resetear estado de pruebas aplicadas
+            for (let key in slidesTested) {
+                slidesTested[key] = false;
+            }
+            
+            // Resetear UI de las gotas: eliminar aglutinación (todas homogéneas)
+            resetAllSlidesUI();
+            
+            // Limpiar select de diagnóstico y feedback
+            bloodTypeSelect.value = '';
+            feedbackDiv.innerHTML = `<i class="fas fa-vial"></i> Nuevo paciente (muestra aleatoria). Arrastra cada suero al portaobjetos etiquetado para descubrir su grupo sanguíneo.`;
+            statusMsg.innerHTML = `<i class="fas fa-droplet"></i> Reactivos aplicados: 0/4. Esperando pruebas.`;
+            statusMsg.classList.remove('text-green-700');
+            
+            // Animación opcional: pequeño efecto en mesa
+            const mesa = document.querySelector('.bg-white.rounded-2xl.shadow-xl');
+            if (mesa) {
+                mesa.style.transition = '0.2s';
+                mesa.style.backgroundColor = '#fefce8';
+                setTimeout(() => { mesa.style.backgroundColor = ''; }, 400);
+            }
+            
+            // Limpiar mensajes de validación previa
+            const anyExtraMsg = document.querySelector('.validation-explanation');
+            if(anyExtraMsg) anyExtraMsg.remove();
+        }
+        
+        // ----- Validación del diagnóstico del estudiante -----
+        function validateDiagnosis() {
+            const selectedValue = bloodTypeSelect.value;
+            if (!selectedValue) {
+                feedbackDiv.innerHTML = `<i class="fas fa-exclamation-circle text-red-600"></i> Por favor, selecciona un tipo de sangre del menú antes de validar.`;
+                return;
+            }
+            
+            // Verificar que los 4 reactivos fueron aplicados
+            const allCompleted = Object.values(slidesTested).every(v => v === true);
+            if (!allCompleted) {
+                feedbackDiv.innerHTML = `<i class="fas fa-hand-paper text-amber-600"></i> Aún no has aplicado los 4 sueros (Anti-A, Anti-B, Anti-AB y Anti-D). Completa todas las pruebas arrastrando cada reactivo.`;
+                return;
+            }
+            
+            const isCorrect = (selectedValue === currentBloodType);
+            
+            // Generar explicación detallada basada en las reacciones observadas (aglutinaciones)
+            const reactions = {
+                'Anti-A': doesAgglutinate(currentBloodType, 'Anti-A'),
+                'Anti-B': doesAgglutinate(currentBloodType, 'Anti-B'),
+                'Anti-AB': doesAgglutinate(currentBloodType, 'Anti-AB'),
+                'Anti-D': doesAgglutinate(currentBloodType, 'Anti-D')
+            };
+            
+            let agglutinatedList = [];
+            if (reactions['Anti-A']) agglutinatedList.push('Anti-A');
+            if (reactions['Anti-B']) agglutinatedList.push('Anti-B');
+            if (reactions['Anti-AB']) agglutinatedList.push('Anti-AB');
+            if (reactions['Anti-D']) agglutinatedList.push('Anti-D (Rh)');
+            
+            const noAgglutinatedList = [];
+            if (!reactions['Anti-A']) noAgglutinatedList.push('Anti-A');
+            if (!reactions['Anti-B']) noAgglutinatedList.push('Anti-B');
+            if (!reactions['Anti-AB']) noAgglutinatedList.push('Anti-AB');
+            if (!reactions['Anti-D']) noAgglutinatedList.push('Anti-D');
+            
+            let explanation = '';
+            if (agglutinatedList.length > 0) {
+                explanation += `✔️ Se observó AGLUTINACIÓN en: ${agglutinatedList.join(', ')}. `;
+            } else {
+                explanation += `❌ No hubo aglutinación en ningún suero (excepto posible patrón nulo). `;
+            }
+            if (noAgglutinatedList.length > 0 && agglutinatedList.length !== 4) {
+                explanation += `❌ No hubo reacción en: ${noAgglutinatedList.join(', ')}. `;
+            }
+            
+            // interpretación del tipo
+            let tipoInterpretado = "";
+            if (reactions['Anti-A'] && reactions['Anti-B'] && reactions['Anti-AB']) tipoInterpretado = "AB";
+            else if (reactions['Anti-A'] && !reactions['Anti-B']) tipoInterpretado = "A";
+            else if (!reactions['Anti-A'] && reactions['Anti-B']) tipoInterpretado = "B";
+            else if (!reactions['Anti-A'] && !reactions['Anti-B'] && !reactions['Anti-AB']) tipoInterpretado = "O";
+            else tipoInterpretado = "incierto";
+            
+            const rhInterpretado = reactions['Anti-D'] ? "Positivo (+)" : "Negativo (-)";
+            const inferredType = (tipoInterpretado !== "incierto") ? `${tipoInterpretado}${rhInterpretado === "Positivo (+)" ? "+" : "-"}` : "desconocido";
+            
+            if (isCorrect) {
+                feedbackDiv.innerHTML = `<div class="validation-explanation"><i class="fas fa-check-circle text-green-700 text-lg mr-1"></i> <span class="font-bold text-green-800">¡DIAGNÓSTICO CORRECTO!</span><br> 
+                <span class="text-gray-700">🔬 Explicación: ${explanation} Esto corresponde al tipo <strong>${currentBloodType}</strong> (${currentBloodType.includes('+') ? 'Rh positivo' : 'Rh negativo'}). La respuesta seleccionada (${selectedValue}) es correcta.</span></div>`;
+            } else {
+                feedbackDiv.innerHTML = `<div class="validation-explanation"><i class="fas fa-times-circle text-red-600 text-lg mr-1"></i> <span class="font-bold text-red-800">DIAGNÓSTICO INCORRECTO</span><br>
+                <span class="text-gray-700">🔬 Patrón observado: ${explanation} Según las aglutinaciones, el tipo de sangre real es <strong>${currentBloodType}</strong> (${inferredType} inferido). Tú seleccionaste ${selectedValue}. Revisa las reacciones en cada portaobjetos.</span></div>`;
+            }
+            
+            // Guardar animación
+        }
+        
+        // ----- Inicialización y eventos adicionales -----
+        function initSimulator() {
+            setupDragAndDrop();
+            // Paciente inicial aleatorio
+            const randomStart = Math.floor(Math.random() * bloodTypes.length);
+            currentBloodType = bloodTypes[randomStart];
+            resetAllSlidesUI();  // asegurar todos homogéneos
+            // flags todos en false al inicio
+            for (let key in slidesTested) {
+                slidesTested[key] = false;
+            }
+            statusMsg.innerHTML = `Reactivos aplicados: 0/4. Arrastra cada suero al portaobjetos.`;
+            feedbackDiv.innerHTML = `<i class="fas fa-flask"></i> Simulación lista. Arrastra los frascos de colores a los portaobjetos etiquetados.`;
+            bloodTypeSelect.value = '';
+        }
+        
+        // Eventos botones
+        newPatientBtn.addEventListener('click', () => {
+            resetWithNewPatient();
+        });
+        
+        validateBtn.addEventListener('click', () => {
+            validateDiagnosis();
+        });
+        
+        // Arrancar todo
+        initSimulator();
+        
+        // Extra: Prevenir que imágenes o elementos no deseados afecten DnD en toda la página
+        window.addEventListener('dragstart', (e) => {
+            if (!e.target.closest('.reagent-bottle')) {
+                e.preventDefault();
+                return false;
+            }
+        });
+    </script>
+</body>
+</html>
